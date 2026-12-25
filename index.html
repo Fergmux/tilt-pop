@@ -3,6 +3,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#32157b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tilt Pop!">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Tilt Pop! • Party guessing game</title>
 <style>
 /* Rubik Bold. Copyright (c) 2015 by Hubert & Fischer. All rights reserved. Hebrew characters (c) 2016 by Meir Sadan.
@@ -138,6 +145,15 @@ dialog::backdrop{background:#180839c9;backdrop-filter:blur(5px)}
 @media(max-width:375px){.tools{gap:4px}.circle,.timerBtn{height:36px;min-width:36px}.timerBtn{padding:0 8px}.timerBtn svg{display:none}.brand{font-size:7.3vw}header{gap:4px}.bar{margin-top:20px;gap:12px}.tile{font-size:4.4vw}.tag{font-size:9px}.tabs button{font-size:14px}}
 @media(orientation:landscape) and (max-height:540px){#app{padding-top:14px}.brand{font-size:36px}.bar{flex-direction:row;align-items:center;margin:18px 0 14px}.bar h2{font-size:28px}.tabs{width:auto}.tabs button{font-size:14px;height:34px;padding:0 13px}.grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 12px}.tile{font-size:2.1vw;border-radius:18px;aspect-ratio:1}.tag{font-size:9px;padding:3px 6px}.tile .art{top:17%}dialog:has(.setup){width:min(92vw,690px)}.setup{display:grid;grid-template-columns:1fr 1.2fr;gap:22px;align-items:center;padding:19px 24px}.setup .art{height:72px}.setup h2{font-size:25px}.setup p{font-size:14px}.guide{margin-top:12px}.setup .primary{margin-top:11px;min-height:45px}.setup .times{margin-top:6px}.setup h3{padding-right:22px}.setup .times button{padding:8px 4px}.setup .status{margin-top:8px}.setup .close{right:6px;top:6px;width:31px;height:31px}.controls button{width:30%}#hint{position:static;width:auto}#wordBox{margin:1vh 0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media(max-width:450px){
+ header{gap:4px}.brand{font-size:7.05vw}.timerBtn{padding:0 8px}
+ .tools{gap:5px}.tools button{height:38px;min-width:38px}
+ .hud>div{gap:6px}.hud .circle{min-width:38px;height:38px}
+}
+@media(max-width:376px){.timerBtn svg{display:none}.tools{gap:4px}.tools button{min-width:35px;height:35px}}
+@media(max-width:335px){.brand{font-size:6.65vw}.tools button{min-width:33px;height:33px}}
+:root:fullscreen{overflow-y:auto;background:#321478}
+:root:fullscreen body{overflow:visible}
 </style></head>
 <body><div id="wall"></div><main id="app"></main><dialog id="dialog"></dialog>
 <script>
@@ -178,6 +194,8 @@ tent:path('M22 110V66M137 110V68','none',7)+path('M3 85L15 61H9L24 29L39 61H33L4
 
 const $=id=>document.getElementById(id),app=$('app'),modal=$('dialog');
 const lines={
+ expand:'M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15',
+ shrink:'M3 9H9V3M15 3V9H21M21 15H15V21M9 21V15H3',
  timer:'M10 2H14 M12 2V5M19 5L21 7M12 10V14L15 16M21 14A9 9 0 1 1 3 14A9 9 0 1 1 21 14',
  sound:'M3 9H7L12 5V19L7 15H3ZM16 8Q20 12 16 16M19 5Q26 12 19 19',
  mute:'M3 9H7L12 5V19L7 15H3ZM16 9L22 15M22 9L16 15',
@@ -195,8 +213,51 @@ const choice=(key,label,val)=>btn(key,label).replace('<button','<button aria-pre
 const closeBtn=()=>btn('close',icon('close'),'close','Close');
 let seconds=60,sound=true,filter=0,deck,mode='menu',page='',audio,answers=[],lastWord='',stack=[],scrollAt=0,bags={},wake,roundEnd,remaining,repeatId,beepAt,freezeUntil=0;
 try{seconds=[30,60,90,120].includes(+localStorage.tpTime)?+localStorage.tpTime:60;sound=localStorage.tpMute!=='1'}catch{}
+const isFull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+const launchedFull=()=>window.matchMedia?.('(display-mode: fullscreen)').matches&&!isFull();
+const supportsFull=()=>!!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
+let autoFull=true,wasFull=false;
+function fullButton(){
+ if(launchedFull()||(!supportsFull()&&mode!=='menu'))return '';
+ return btn('full',icon(isFull()?'shrink':'expand'),'circle screenToggle',isFull()?'Exit fullscreen':'Enter fullscreen')
+}
+function screenChange(){
+ const active=isFull();
+ if(wasFull&&!active)autoFull=false;
+ wasFull=active;
+ document.querySelectorAll('.screenToggle').forEach(b=>{
+  b.innerHTML=icon(active?'shrink':'expand');
+  b.setAttribute('aria-label',active?'Exit fullscreen':'Enter fullscreen')
+ });
+ requestAnimationFrame(fit)
+}
+function fullHelp(){
+ if(mode==='live'){pause();mode='pause'}
+ const apple=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ const steps=apple?'In Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if shown.':'In Chrome, open the ⋮ menu, choose Add to Home screen, then Install if offered.';
+ show('fullscreen','<h2>Hide browser bars</h2><p>This browser couldn’t go fullscreen here.</p><p>'+steps+' Launch Tilt Pop from its new icon.</p>'+btn(mode==='pause'?'resume':'close',mode==='pause'?'Resume':'Got it','primary'))
+}
+async function enterFull(manual){
+ if(isFull()||launchedFull())return;
+ try{
+  const root=document.documentElement;
+  if(!supportsFull())throw Error();
+  if(root.requestFullscreen)await root.requestFullscreen({navigationUI:'hide'});
+  else await root.webkitRequestFullscreen();
+ }catch{
+  if(manual)fullHelp()
+ }
+}
+function toggleScreen(){
+ if(!isFull()){autoFull=true;enterFull(true);return}
+ autoFull=false;
+ try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)?.catch(()=>{})}catch{}
+}
+document.addEventListener('fullscreenchange',screenChange);
+document.addEventListener('webkitfullscreenchange',screenChange);
+
 function showMenu(){
- mode='menu';app.innerHTML='<header><h1 class="brand" aria-label="Tilt Pop!">'+svg(phone)+'<span>Tilt<b>Pop!</b></span></h1><div class="tools">'+btn('time',icon('timer')+seconds+'s','timerBtn','Round time, '+seconds+' seconds')+btn('sound',icon(sound?'sound':'mute'),'circle',sound?'Mute sound':'Enable sound')+btn('help',icon('help'),'circle','How to play')+'</div></header><section class="bar"><h2>Pick a deck<svg viewBox="0 0 30 32" stroke="#ffe65b" stroke-linecap="round" stroke-width="5" aria-hidden="true"><path d="M4 12L6 3M14 17L23 8M17 27L28 26"/></svg></h2><div class="tabs" role="group" aria-label="Filter decks">'+choice('f0','All',filter===0)+choice('f1',icon('talk')+'Describe',filter===1)+choice('f2',icon('act')+'Act it out',filter===2)+'</div></section><div class="grid">'+decks.filter(d=>!filter||d.act===filter-1).map(d=>{
+ mode='menu';app.innerHTML='<header><h1 class="brand" aria-label="Tilt Pop!">'+svg(phone)+'<span>Tilt<b>Pop!</b></span></h1><div class="tools">'+btn('time',icon('timer')+seconds+'s','timerBtn','Round time, '+seconds+' seconds')+btn('sound',icon(sound?'sound':'mute'),'circle',sound?'Mute sound':'Enable sound')+fullButton()+btn('help',icon('help'),'circle','How to play')+'</div></header><section class="bar"><h2>Pick a deck<svg viewBox="0 0 30 32" stroke="#ffe65b" stroke-linecap="round" stroke-width="5" aria-hidden="true"><path d="M4 12L6 3M14 17L23 8M17 27L28 26"/></svg></h2><div class="tabs" role="group" aria-label="Filter decks">'+choice('f0','All',filter===0)+choice('f1',icon('talk')+'Describe',filter===1)+choice('f2',icon('act')+'Act it out',filter===2)+'</div></section><div class="grid">'+decks.filter(d=>!filter||d.act===filter-1).map(d=>{
  const sparks=svg(star(32,72,.82)+star(185,42,1.05)+star(176,119,.6)+path('M19 109L10 114M22 118L18 125M167 16L170 9','none',3),'0 0 210 150').replace('<svg ','<svg class="sparks" ');
  return '<button class="tile" data-do="d'+d.id+'" style="--c:'+d.color+'">'+sparks+illustration(d)+'<span class="tag '+(d.act?'act':'')+'">'+icon(d.act?'act':'talk')+(d.act?'Act':'Describe')+'</span><strong>'+d.name+'</strong></button>'
  }).join('')+'</div>';window.scrollTo(0,scrollAt);
@@ -287,7 +348,9 @@ function take(){
 }
 async function start(){
  if(mode==='asking')return;
- mode='asking';primeAudio();sensorsOn();const wait=requestMotion();close();await wait;
+ mode='asking';primeAudio();sensorsOn();const wait=requestMotion();close();
+ if(autoFull&&supportsFull()&&(navigator.maxTouchPoints>0||window.matchMedia?.('(pointer: coarse)').matches))enterFull(false);
+ await wait;
  if(mode!=='asking')return;
  if(window.DeviceOrientationEvent?.requestPermission&&!denied){sensorsOff();sensorsOn()}
  answers=[];stack=[];remaining=seconds*1000;lastWord='';countdown(false)
@@ -308,7 +371,7 @@ function countdown(resume){
 const points=()=>answers.filter(a=>a.right).length;
 function live(resume){
  mode='live';if(!resume)take();freezeUntil=0;beepAt=6;dir=0;
- app.innerHTML='<div id="play"><div class="hud"><div>'+btn('pause',icon('pause'),'circle','Pause round')+'<span>'+ (deck.act?'Act it out':'Describe')+'</span></div><div><span style="color:var(--lime)">✓ <span id="points">'+points()+'</span></span><time id="clock"></time></div></div><div id="track"><div id="progress"></div></div><div id="wordBox"><div id="word"></div></div><div class="controls">'+btn('skip',icon('close')+'Skip')+'<span id="hint"></span>'+btn('yes',icon('yes')+'Got it!')+'</div><div id="flash"></div></div>';
+ app.innerHTML='<div id="play"><div class="hud"><div>'+btn('pause',icon('pause'),'circle','Pause round')+fullButton()+'<span>'+ (deck.act?'Act it out':'Describe')+'</span></div><div><span style="color:var(--lime)">✓ <span id="points">'+points()+'</span></span><time id="clock"></time></div></div><div id="track"><div id="progress"></div></div><div id="wordBox"><div id="word"></div></div><div class="controls">'+btn('skip',icon('close')+'Skip')+'<span id="hint"></span>'+btn('yes',icon('yes')+'Got it!')+'</div><div id="flash"></div></div>';
  displayWord();beep(780,.2,0,1020);roundEnd=now()+remaining;tickLive();if(mode==='live')repeatId=setInterval(tickLive,40)
 }
 function displayWord(){$('word').textContent=lastWord;fit()}
@@ -358,11 +421,11 @@ document.addEventListener('click',e=>{
  if(/^d\d+$/.test(a)){deck=decks[+a.slice(1)];scrollAt=window.scrollY;setup();return}
  if(/^s\d+$/.test(a)){seconds=+a.slice(1);try{localStorage.tpTime=seconds}catch{}showMenu();if(page==='time')timeDialog();else setup();return}
  if(/^r\d+$/.test(a)){const obj=answers[+a.slice(1)];obj.right=!obj.right;results();return}
- const actions={sound(){sound=!sound;try{localStorage.tpMute=sound?'0':'1'}catch{}if(sound){primeAudio();beep(720)}scrollAt=window.scrollY;showMenu()},time(){scrollAt=window.scrollY;timeDialog()},help,close,start,skip:()=>mark(false),yes:()=>mark(true),pause,resume(){primeAudio();close();countdown(!!lastWord)},end:finish,home:showMenu,again:start};
+ const actions={full:toggleScreen,sound(){sound=!sound;try{localStorage.tpMute=sound?'0':'1'}catch{}if(sound){primeAudio();beep(720)}scrollAt=window.scrollY;showMenu()},time(){scrollAt=window.scrollY;timeDialog()},help,close,start,skip:()=>mark(false),yes:()=>mark(true),pause,resume(){primeAudio();close();countdown(!!lastWord)},end:finish,home:showMenu,again:start};
  actions[a]?.()
 });
-modal.addEventListener('cancel',e=>{e.preventDefault();if(page!=='pause')close()});
-modal.addEventListener('click',e=>{if(e.target===modal&&page!=='pause')close()});
+modal.addEventListener('cancel',e=>{e.preventDefault();if(mode!=='pause')close()});
+modal.addEventListener('click',e=>{if(e.target===modal&&mode!=='pause')close()});
 window.addEventListener('keydown',e=>{
  if(e.repeat||mode!=='live')return;
  if(['ArrowDown','ArrowUp','ArrowLeft','ArrowRight',' ','Escape'].includes(e.key)){e.preventDefault();if(e.key===' '||e.key==='Escape')pause();else mark(['ArrowDown','ArrowRight'].includes(e.key))}

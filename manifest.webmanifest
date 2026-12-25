@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Tilt Pop!",
+  "short_name": "Tilt Pop!",
+  "description": "A party guessing game with spoken clues, silent acting and tilt controls.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#321478",
+  "theme_color": "#32157b",
+  "icons": [
+    {"src":"icon-192.png","type":"image/png","sizes":"192x192"},
+    {"src":"icon-512.png","type":"image/png","sizes":"512x512"}
+  ]
+}
